@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>面向 APT 的告警降噪与优先级评分系统</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">APT 告警降噪与优先级评分系统</p>
+        <h1>把高噪声告警堆，收敛成可解释、可处置、可升级的案件队列</h1>
+        <p class="lede">
+          系统支持重复告警折叠、良性上下文压制、可解释评分、案件关联、数据集上传、策略调优、处置流转和中文化演示。
+        </p>
+      </div>
+
+      <div class="hero-side">
+        <section class="panel compact-panel">
+          <div class="panel-head tight-head">
+            <div>
+              <p class="section-kicker">当前数据集</p>
+              <h2>运行状态</h2>
+            </div>
+          </div>
+          <div class="status-stack">
+            <div class="status-item">
+              <span class="stamp-label">最近刷新</span>
+              <strong id="generatedAt">-</strong>
+            </div>
+            <div class="flag-row">
+              <span>重复折叠</span>
+              <span>良性压制</span>
+              <span>可解释评分</span>
+              <span>案件关联</span>
+              <span>流转落盘</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel compact-panel">
+          <div class="panel-head tight-head">
+            <div>
+              <p class="section-kicker">当前会话</p>
+              <h2>登录状态</h2>
+            </div>
+          </div>
+          <div class="auth-state">
+            <div id="authState"></div>
+          </div>
+          <div class="button-row">
+            <a class="ghost-button link-button" href="/login">切换账号</a>
+            <a class="primary-button link-button" href="/logout">退出登录</a>
+          </div>
+          <div class="demo-account-note">
+            登录页支持跳转回当前目标页面；如果会话失效，系统会自动回到登录页。
+          </div>
+        </section>
+      </div>
+    </header>
+
+    <section id="messageBar" class="message-bar" hidden></section>
+
+    <section class="metric-grid" id="summaryGrid"></section>
+
+    <section class="ops-grid">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">数据集管理</p>
+            <h2>上传与重置</h2>
+          </div>
+          <div class="link-row">
+            <a href="/api/reports/alerts.csv" target="_blank">导出告警 CSV</a>
+            <a href="/api/reports/cases.csv" target="_blank">导出案件 CSV</a>
+          </div>
+        </div>
+        <form id="datasetForm" class="stack-form">
+          <label>
+            <span>上传 JSON / CSV 数据集</span>
+            <input id="datasetFile" type="file" accept=".json,.csv">
+          </label>
+          <div class="button-row">
+            <button type="submit" class="primary-button">上传并替换当前数据集</button>
+            <button type="button" id="resetDatasetButton" class="ghost-button">恢复内置演示数据</button>
+          </div>
+        </form>
+        <div id="datasetHint" class="inline-tip">仅管理员可上传或重置数据集。</div>
+
+        <div class="panel-divider"></div>
+
+        <div class="panel-head tight-head">
+          <div>
+            <p class="section-kicker">评分策略</p>
+            <h2>在线调优</h2>
+          </div>
+        </div>
+        <form id="policyForm" class="policy-grid">
+          <label>
+            <span>严重度系数</span>
+            <input name="severity_multiplier" type="number" step="0.1">
+          </label>
+          <label>
+            <span>资产重要性系数</span>
+            <input name="asset_criticality_multiplier" type="number" step="0.1">
+          </label>
+          <label>
+            <span>情报可信度系数</span>
+            <input name="threat_intelligence_multiplier" type="number" step="0.01">
+          </label>
+          <label>
+            <span>检测可信度系数</span>
+            <input name="sensor_confidence_multiplier" type="number" step="0.01">
+          </label>
+          <label>
+            <span>误报扣分系数</span>
+            <input name="false_positive_penalty_multiplier" type="number" step="0.01">
+          </label>
+          <label>
+            <span>重复窗口（分钟）</span>
+            <input name="duplicate_window_minutes" type="number" step="1">
+          </label>
+          <label>
+            <span>P1 阈值</span>
+            <input name="threshold_p1" type="number" step="1">
+          </label>
+          <label>
+            <span>P2 阈值</span>
+            <input name="threshold_p2" type="number" step="1">
+          </label>
+          <label>
+            <span>P3 阈值</span>
+            <input name="threshold_p3" type="number" step="1">
+          </label>
+          <label>
+            <span>凭据获取权重</span>
+            <input name="tactic_credential_access" type="number" step="0.1">
+          </label>
+          <label>
+            <span>横向移动权重</span>
+            <input name="tactic_lateral_movement" type="number" step="0.1">
+          </label>
+          <label>
+            <span>命令控制权重</span>
+            <input name="tactic_command_and_control" type="number" step="0.1">
+          </label>
+          <label>
+            <span>数据外传权重</span>
+            <input name="tactic_exfiltration" type="number" step="0.1">
+          </label>
+          <label>
+            <span>域管理员权重</span>
+            <input name="priv_domain_admin" type="number" step="0.1">
+          </label>
+          <label>
+            <span>本地管理员权重</span>
+            <input name="priv_local_admin" type="number" step="0.1">
+          </label>
+          <label>
+            <span>行为标签加分上限</span>
+            <input name="behavior_tag_bonus_limit" type="number" step="0.1">
+          </label>
+          <div class="full-row button-row">
+            <button type="submit" class="primary-button">保存策略并重新计算</button>
+          </div>
+        </form>
+        <div id="policyHint" class="inline-tip">仅管理员可修改策略。修改后仪表盘会自动重新计算。</div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">手工录入告警</p>
+            <h2>在线评分 / 写入数据集</h2>
+          </div>
+        </div>
+        <form id="adHocForm" class="form-grid">
+          <label>
+            <span>告警 ID</span>
+            <input name="alert_id" value="ADHOC-CHN-001" required>
+          </label>
+          <label>
+            <span>时间</span>
+            <input name="timestamp" type="datetime-local" required>
+          </label>
+          <label>
+            <span>来源</span>
+            <input name="source" value="EDR" required>
+          </label>
+          <label>
+            <span>规则名称</span>
+            <input name="rule_name" value="疑似域控凭据抓取" required>
+          </label>
+          <label>
+            <span>ATT&CK 战术</span>
+            <select name="tactic" id="tacticSelect"></select>
+          </label>
+          <label>
+            <span>技术编号</span>
+            <input name="technique_id" value="T1003.001" required>
+          </label>
+          <label>
+            <span>技术名称</span>
+            <input name="technique_name" value="LSASS Memory" required>
+          </label>
+          <label>
+            <span>严重度</span>
+            <input name="severity" type="number" min="1" max="5" value="5" required>
+          </label>
+          <label>
+            <span>主机</span>
+            <input name="host" value="dc-02" required>
+          </label>
+          <label>
+            <span>用户</span>
+            <input name="user" value="corp\\ops-admin" required>
+          </label>
+          <label>
+            <span>源 IP</span>
+            <input name="src_ip" value="10.20.0.11" required>
+          </label>
+          <label>
+            <span>目的 IP</span>
+            <input name="dest_ip" value="10.20.0.11">
+          </label>
+          <label>
+            <span>资产重要性</span>
+            <input name="asset_criticality" type="number" min="1" max="5" value="5" required>
+          </label>
+          <label>
+            <span>检测可信度</span>
+            <input name="sensor_confidence" type="number" min="0" max="100" value="95" required>
+          </label>
+          <label>
+            <span>情报可信度</span>
+            <input name="intel_confidence" type="number" min="0" max="100" value="90" required>
+          </label>
+          <label>
+            <span>误报概率</span>
+            <input name="false_positive_likelihood" type="number" min="0" max="100" value="8" required>
+          </label>
+          <label>
+            <span>权限级别</span>
+            <select name="privilege_level" id="privilegeSelect"></select>
+          </label>
+          <label>
+            <span>证据数量</span>
+            <input name="evidence_count" type="number" min="1" value="8" required>
+          </label>
+          <label>
+            <span>标签</span>
+            <input name="tags" value="credential_dumping,domain_controller,lsass_access">
+          </label>
+          <label>
+            <span>指标</span>
+            <input name="indicator" value="dc-02-lsass">
+          </label>
+          <label>
+            <span>环境</span>
+            <input name="environment" value="domain_controller" required>
+          </label>
+          <label>
+            <span>业务线</span>
+            <input name="business_unit" value="共享服务" required>
+          </label>
+          <label>
+            <span>Campaign</span>
+            <input name="campaign" value="临时演示">
+          </label>
+          <label class="full-row">
+            <span>描述</span>
+            <textarea name="description" rows="3">高权限进程尝试抓取域控上的 LSASS 内存，疑似凭据转储行为。</textarea>
+          </label>
+          <div class="full-row button-row">
+            <button type="submit" data-mode="score" class="primary-button">仅评分</button>
+            <button type="submit" data-mode="ingest" class="ghost-button">评分并写入当前数据集</button>
+          </div>
+        </form>
+        <div id="ingestHint" class="inline-tip">“仅评分”无需登录；“写入数据集”需要已登录账号。</div>
+        <div id="adHocResult" class="result-card result-empty">提交表单后，这里会显示评分结果。</div>
+      </article>
+    </section>
+
+    <section class="chart-grid">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">队列结构</p>
+            <h2>优先级分布</h2>
+          </div>
+        </div>
+        <div id="priorityBars" class="bar-stack"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">ATT&CK 聚焦</p>
+            <h2>活跃战术</h2>
+          </div>
+        </div>
+        <div id="tacticList" class="mini-list"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">压制策略</p>
+            <h2>主要压制原因</h2>
+          </div>
+        </div>
+        <div id="suppressionList" class="mini-list"></div>
+      </article>
+
+      <article class="panel panel-wide">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">时间线</p>
+            <h2>各时段可研判 / 已压制数量</h2>
+          </div>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </article>
+    </section>
+
+    <section class="content-grid">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">案件关联</p>
+            <h2>可升级案件</h2>
+          </div>
+          <span class="count-badge" id="caseCount">0 个案件</span>
+        </div>
+        <div id="casesList" class="case-list"></div>
+      </article>
+
+      <aside class="panel detail-panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">告警详情</p>
+            <h2>可解释评分</h2>
+          </div>
+          <span id="detailPriority" class="priority-pill">-</span>
+        </div>
+        <div id="detailEmpty" class="detail-empty">点击下方任意告警，即可查看评分拆解、推荐处置和流转状态。</div>
+        <div id="detailCard" class="detail-card" hidden>
+          <div class="detail-meta">
+            <h3 id="detailTitle">-</h3>
+            <p id="detailReason">-</p>
+          </div>
+          <div class="detail-grid">
+            <div>
+              <span class="detail-label">主机</span>
+              <strong id="detailHost">-</strong>
+            </div>
+            <div>
+              <span class="detail-label">用户</span>
+              <strong id="detailUser">-</strong>
+            </div>
+            <div>
+              <span class="detail-label">战术</span>
+              <strong id="detailTactic">-</strong>
+            </div>
+            <div>
+              <span class="detail-label">分值</span>
+              <strong id="detailScore">-</strong>
+            </div>
+            <div>
+              <span class="detail-label">所属案件</span>
+              <strong id="detailCase">-</strong>
+            </div>
+            <div>
+              <span class="detail-label">SLA</span>
+              <strong id="detailSla">-</strong>
+            </div>
+          </div>
+          <div>
+            <span class="detail-label">处置建议</span>
+            <p id="detailTriage" class="detail-text">-</p>
+          </div>
+          <form id="alertWorkflowForm" class="workflow-form">
+            <div class="workflow-grid">
+              <label>
+                <span>告警流转状态</span>
+                <select name="workflow_status" id="alertWorkflowStatus"></select>
+              </label>
+              <label>
+                <span>负责人</span>
+                <input name="workflow_owner" id="alertWorkflowOwner">
+              </label>
+            </div>
+            <label>
+              <span>处置备注</span>
+              <textarea name="workflow_note" id="alertWorkflowNote" rows="3"></textarea>
+            </label>
+            <div class="button-row">
+              <button type="submit" class="primary-button">保存告警流转</button>
+            </div>
+          </form>
+          <div id="detailWorkflowMeta" class="inline-tip"></div>
+          <div>
+            <span class="detail-label">评分组件</span>
+            <div id="componentList" class="component-list"></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">分析员工作台</p>
+          <h2>可研判告警队列</h2>
+        </div>
+        <div id="priorityFilters" class="filter-row"></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>优先级</th>
+              <th>分值</th>
+              <th>流转状态</th>
+              <th>战术</th>
+              <th>规则</th>
+              <th>主机</th>
+              <th>案件</th>
+            </tr>
+          </thead>
+          <tbody id="alertTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel muted-panel">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">噪声库存</p>
+          <h2>已压制事件</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>状态</th>
+              <th>分值</th>
+              <th>规则</th>
+              <th>主机</th>
+              <th>压制原因</th>
+            </tr>
+          </thead>
+          <tbody id="suppressedTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script id="initial-payload" type="application/json">{{ payload_json | safe }}</script>
+  <script id="current-user" type="application/json">{{ current_user_json | safe }}</script>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

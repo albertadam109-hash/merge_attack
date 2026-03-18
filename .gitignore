@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+server.log
+server.pid
+data/system.db
+data/active_alerts.json

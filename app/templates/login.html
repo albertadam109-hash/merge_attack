@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 | 面向 APT 的告警降噪与优先级评分系统</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div class="login-shell">
+    <section class="login-panel">
+      <div>
+        <p class="eyebrow">APT 告警降噪与优先级评分系统</p>
+        <h1>登录后进入分析控制台</h1>
+        <p class="lede">
+          登录成功后会自动跳转到目标页面。适合演示的账号已经内置，可直接用于角色切换和权限展示。
+        </p>
+      </div>
+
+      {% if error_message %}
+      <div class="message-bar message-error">{{ error_message }}</div>
+      {% endif %}
+
+      <form method="post" action="/login" class="auth-form">
+        <input type="hidden" name="next_path" value="{{ next_path }}">
+        <label>
+          <span>用户名</span>
+          <input name="username" value="admin" required>
+        </label>
+        <label>
+          <span>密码</span>
+          <input name="password" type="password" value="admin123" required>
+        </label>
+        <div class="button-row">
+          <button type="submit" class="primary-button">登录并进入控制台</button>
+        </div>
+      </form>
+
+      <div class="demo-account-note">
+        演示账号：
+        <code>admin/admin123</code>、
+        <code>analyst/analyst123</code>、
+        <code>ir/ir123</code>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
